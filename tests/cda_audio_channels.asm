@@ -198,12 +198,9 @@ fault_loop:
         mov al, 3
         call prepare_ioctl
         mov byte ptr [packet+RH_COMMAND], CMD_IOCTL_OUT
-        mov word ptr [packet+RH_COUNT], 8
-        SEND 8105h
-        call check_unchanged
-        mov al, 4
-        call prepare_ioctl
-        mov word ptr [packet+RH_COUNT], 8
+        mov word ptr [packet+RH_COUNT], 0  ; count 0 (CDSPEED): taken
+        mov word ptr [packet+RH_BUFFER], 0 ; but no control block
+        mov word ptr [packet+RH_BUFFER+2], 0
         SEND 8105h
         call check_unchanged
         mov al, 3

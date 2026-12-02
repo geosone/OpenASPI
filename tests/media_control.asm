@@ -137,13 +137,11 @@ ifdef TEST_CDA
         SEND ST_DONE or ST_ERROR or ERR_NOT_FOUND,1
         EXPECT_LOCKS 0
         mov byte ptr [fault], 0
-        ; Invalid lock values and truncated/wrapping packets cannot send ASPI.
+        ; Invalid lock values and wrapping packets cannot send ASPI.  The
+        ; transfer count is not checked (CDSPEED leaves it 0).
         SET_CONTROL 1,2
         SEND ST_DONE or ST_ERROR or ERR_UNKNOWN_CMD,0
         SET_CONTROL 1,1
-        mov word ptr [packet+RH_COUNT], 1
-        SEND ST_DONE or ST_ERROR or 5,0
-        mov word ptr [packet+RH_COUNT], 2
         ; At FFFF the control byte exists but its value would wrap.
         mov bx, 0FFFFh
         mov byte ptr [bx], 1

@@ -69,16 +69,16 @@ cases:
         dw 810Ch,1
         db 12,0A5h,20,11,13,0          ; lead-out marker retained
         dw 0100h,1
-        db 12,0A5h,20,10,0,0           ; short control block
-        dw 8105h,0
+        db 12,0A5h,20,10,0,0           ; short count (CDSPEED): taken
+        dw 0100h,1
         db 1,0,20,5,0,0
-        dw 8105h,0
+        dw 0100h,1
         db 1,2,20,6,0,0                ; invalid head addressing mode
         dw 8103h,0
         db 12,0A5h,0,11,13,0           ; header length 0 (CD-BENCH): taken
         dw 0100h,1
-        db 12,0A5h,20,0,0,0
-        dw 8105h,0
+        db 12,0A5h,20,0,0,0            ; count 0 (CDSPEED): taken
+        dw 0100h,1
         db 12,0A5h,20,11,0,1           ; null control block
         dw 8105h,0
         db 12,0A5h,20,11,0,2           ; control block crossing segment

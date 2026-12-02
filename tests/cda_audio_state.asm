@@ -129,7 +129,8 @@ test_start:
         ASSERT_EQ
         mov al, 15
         call prepare_ioctl
-        mov word ptr [packet+RH_COUNT], 10
+        mov word ptr [packet+RH_BUFFER], 0 ; no control block
+        mov word ptr [packet+RH_BUFFER+2], 0
         SEND 8105h                         ; no stale busy on next error
         call check_unchanged
         mov byte ptr [fault_opcode], 4Bh

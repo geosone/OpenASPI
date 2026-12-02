@@ -539,10 +539,10 @@ read_sectors endp
 ; Shared input/output IOCTL envelope. ES:DI -> control block, AL -> code.
 ; The length byte of the request header is not checked: programs that send
 ; requests through MSCDEX (INT 2Fh AX=1510h) often leave it 0 (CD-BENCH),
-; and the DOS CD-ROM drivers ignore it.
+; and the DOS CD-ROM drivers ignore it.  Neither is the transfer count:
+; CDSPEED leaves it 0 for every IOCTL but the header address, and Adaptec's
+; ASPICD answers anyway.
 ioctl_control_block proc near
-        cmp     word ptr es:[bx+RH_COUNT], 1
-        jb      ioctl_bad_packet
         mov     ax, word ptr es:[bx+RH_BUFFER]
         or      ax, word ptr es:[bx+RH_BUFFER+2]
         jz      ioctl_bad_packet
@@ -607,18 +607,11 @@ ioctl_in_table:
         dw      ioctl_audio_status
         db      0FFh
 
-; AX = required control-block size. Check count and segment wrap before
+; AX = required control-block size. Check the segment wrap before
 ; reading/writing fields. ES:DI is retained, BX/CX/DX may change.
-; Validate the command-specific minimum before touching caller fields.
-; An IOCTL control block is not the DOS request header itself; both the supplied
-; count and segment-offset wrap must permit the complete control payload.
+; The transfer count of the request is not checked (see ioctl_control_block):
+; the control block has the size its code defines, whatever the caller says.
 check_ioctl_buffer proc near
-        push    es
-        les     bx, [request_ptr]
-        mov     cx, word ptr es:[bx+RH_COUNT]
-        pop     es
-        cmp     cx, ax
-        jb      ioctl_buffer_bad
         mov     dx, di
         dec     ax
         add     dx, ax
