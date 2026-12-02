@@ -128,8 +128,8 @@ fi
 need EXFAT1 SWAP1 'ASPI unit 0'
 # the device line: EXFAT.SYS serves its letter
 if test -z "${FDD:-}"; then
-    grep -a -q "OPENASPI $PRODUCT Removable Media D: (exFAT)" "$OUT/console.log" ||
-        { echo 'missing: device line with D: (exFAT)'; fail=1; }
+    grep -a -q "OPENASPI $PRODUCT Removable Media D: (exFAT, pending)" "$OUT/console.log" ||
+        { echo 'missing: device line with D: (exFAT, pending)'; fail=1; }
 fi
 need FAT SWAP2 'FAT stick read by'
 need FAT SWAP2 'FATSTICK'

@@ -3298,7 +3298,7 @@ close_device_notex:
         mov     dx, offset msg_no_media
         cmp     word ptr [dev_fs], 0
         je      close_device_print
-        mov     dx, offset msg_fs_empty_open
+        mov     dx, offset msg_fs_pend_open
 close_device_print:
         mov     al, byte ptr [dev_first]
         mov     ah, byte ptr [dev_last]
@@ -3359,8 +3359,8 @@ device_line_tail:
         mov     cx, offset msg_fs_close
         cmp     dx, offset msg_fs_open
         je      device_line_fs
-        mov     cx, offset msg_fs_empty
-        cmp     dx, offset msg_fs_empty_open
+        mov     cx, offset msg_fs_pending
+        cmp     dx, offset msg_fs_pend_open
         jne     device_line_nofs
 device_line_fs:
         mov     dx, word ptr [dev_fs]
@@ -3471,9 +3471,9 @@ msg_no_media    db      ' (empty)$'
 msg_no_letter   db      '(no letter)$'
 msg_fs_open     db      '($'
 msg_fs_close    db      ', no letter)$'
-msg_fs_empty_open db    ' ($'
-msg_fs_empty    db      ', empty)$'
-msg_exfat_unit  db      ' (exFAT)$'
+msg_fs_pend_open db    ' ($'
+msg_fs_pending  db      ', pending)$'
+msg_exfat_unit  db      ' (exFAT, pending)$'
 msg_fs_ntfs     db      'NTFS$'
 msg_fs_exfat    db      'exFAT$'
 msg_fixed       db      ' Fixed Disk $'
