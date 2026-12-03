@@ -10,6 +10,10 @@
 #   SVARDOS=1: SvarDOS (EDR-DOS kernel, SvarCOM) instead of MS-DOS 7.1
 #   OPTS=/C: more options for NTFS.SYS (/C: CHS reads without INT 13h
 #            extensions)
+#   USB4K=1: the USB disk has 4096-byte sectors (4Kn, OpenASPI #7): its
+#            INT 13h drive counts 4 KB sectors, its NTFS has them too;
+#            EXFAT.SYS, loaded first, must leave that drive alone (its
+#            512-byte buffers)
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -20,9 +24,10 @@ MSDOS_IMG=${MSDOS_IMG:-$ROOT/../msdosinst/out/DISK1.IMG}
 OPENFILESYSTEM=$ROOT/deps/OpenFileSystem
 SVARDOS=${SVARDOS:-0}
 OPTS=${OPTS:-}
+USB4K=${USB4K:-0}
 SVARDOS_ZIP=${SVARDOS_ZIP:-$HOME/Iso/Dos/svardos-20250427-floppy-1.44M.zip}
 
-make -C "$ROOT" build/dos/ASPIDSK.SYS build/dos/NTFS.SYS >/dev/null
+make -C "$ROOT" build/dos/ASPIDSK.SYS build/dos/NTFS.SYS build/dos/EXFAT.SYS >/dev/null
 rm -rf "$OUT"
 mkdir -p "$OUT"
 nasm -f bin -o "$OUT/QEXIT.COM" "$AHCIASPI_DIR/tools/qexit.asm"
@@ -41,8 +46,10 @@ while IFS= read -r file; do
         *) mdel -i "$OUT/boot.img" "$file" ;;
     esac
 done < <(mdir -b -i "$OUT/boot.img" ::/)
+exline=()
+test "$USB4K" = 1 && exline=('DEVICE=A:\EXFAT.SYS')
 printf '%s\r\n' 'FILES=30' 'LASTDRIVE=Z' 'DEVICE=A:\DELAY.SYS' 'DEVICE=A:\DELAY.SYS' \
-    'DEVICE=A:\EUSBASPI.SYS' 'DEVICE=A:\ASPIDSK.SYS /I13' "DEVICE=A:\\NTFS.SYS /L:N /Z:2 $OPTS" > "$OUT/CONFIG.SYS"
+    'DEVICE=A:\EUSBASPI.SYS' 'DEVICE=A:\ASPIDSK.SYS /I13' "${exline[@]}" "DEVICE=A:\\NTFS.SYS /L:N /Z:2 $OPTS" > "$OUT/CONFIG.SYS"
 {
     printf '%s > AUX\r\n' 'ECHO === DIR' 'DIR N:' 'DIR N:\VIELE' 'DIR O:'
     printf '%s > AUX\r\n' 'ECHO === TYPE' 'TYPE N:\README.TXT' 'TYPE N:\UNTERO~R\TIEFER\DATEI.DAT' \
@@ -59,7 +66,7 @@ printf '%s\r\n' 'FILES=30' 'LASTDRIVE=Z' 'DEVICE=A:\DELAY.SYS' 'DEVICE=A:\DELAY.
     printf '%s\r\n' 'QEXIT'
 } > "$OUT/AUTOEXEC.BAT"
 mcopy -o -i "$OUT/boot.img" "$OUT/CONFIG.SYS" "$OUT/AUTOEXEC.BAT" "$OUT/EUSBASPI.SYS" "$OUT/DELAY.SYS" \
-    "$ROOT/build/dos/ASPIDSK.SYS" "$ROOT/build/dos/NTFS.SYS" "$OUT/QEXIT.COM" ::/
+    "$ROOT/build/dos/ASPIDSK.SYS" "$ROOT/build/dos/NTFS.SYS" "$ROOT/build/dos/EXFAT.SYS" "$OUT/QEXIT.COM" ::/
 
 # C: FAT16
 truncate -s 64M "$OUT/c.img"
@@ -71,11 +78,18 @@ SECTORS=$(( (64 + 1) * 2048 ))
 truncate -s $((SECTORS * 512)) "$OUT/ntfs.img"
 echo 'start=2048, type=7' | sfdisk -q "$OUT/ntfs.img"
 dd if="$OUT/n/ntfs.img" of="$OUT/ntfs.img" bs=1M seek=1 conv=notrunc status=none
-# USB NTFS disk (ASPIDSK /I13), 512-byte clusters
+# USB NTFS disk (ASPIDSK /I13), 512-byte clusters (4Kn: 4096)
 truncate -s 64M "$OUT/usb.img"
-echo 'start=2048, type=7' | sfdisk -q "$OUT/usb.img"
 truncate -s $((64 * 1048576 - 1048576)) "$OUT/part.img"
-mkntfs -q -F -Q -c 512 -L USBNTFS "$OUT/part.img" >/dev/null
+if test "$USB4K" = 1; then
+    echo 'start=256, type=7' | sfdisk -q --sector-size 4096 "$OUT/usb.img"
+    mkntfs -q -F -Q -s 4096 -c 4096 -p 256 -H 255 -S 63 -L USBNTFS "$OUT/part.img" >/dev/null
+    lbs=,logical_block_size=4096,physical_block_size=4096
+else
+    echo 'start=2048, type=7' | sfdisk -q "$OUT/usb.img"
+    mkntfs -q -F -Q -c 512 -L USBNTFS "$OUT/part.img" >/dev/null
+    lbs=
+fi
 printf 'NTFS on USB through ASPIDSK /I13\r\n' > "$OUT/README.TXT"
 ntfscp -q "$OUT/part.img" "$OUT/README.TXT" README.TXT
 utc=$(date -u +%-H)
@@ -87,7 +101,7 @@ cp "$OUT/usb.img" "$OUT/usb-before.img"
 plug=(
     "drive_add 0 if=none,id=usb,format=raw,file=$OUT/usb.img"
     "device_add usb-bot,id=bot1,bus=usbhc.0,port=1"
-    "device_add scsi-hd,bus=bot1.0,drive=usb,vendor=OPENASPI,product=NTFS"
+    "device_add scsi-hd,bus=bot1.0,drive=usb,vendor=OPENASPI,product=NTFS$lbs"
     "qom-set /machine/peripheral/bot1 attached true")
 set +e
 { sleep 2; printf '%s\n' "${plug[@]}"; sleep "${TIMEOUT:-180}"; } |

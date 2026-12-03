@@ -1,10 +1,12 @@
 ; DS=CS, DI selects the unit record; uses the shared execute-SCSI SRB.
 ; Accept only a checked eight-byte READ CAPACITY(10) reply with sectors of 512,
-; 1024 or 2048 bytes (U_SHIFT), no larger than DOS's buffers (sec_shift_max).
+; 1024 or 2048 bytes (U_SHIFT), no larger than DOS's buffers (sec_shift_max);
+; with cap_i13 (INT 13h drives, no DOS buffers) up to 4096 bytes.
 ; The returned last LBA must be converted to a sector count without wrapping;
 ; unsupported sizes/overflow fail rather than inventing a usable DOS geometry.
 
 block_capacity_data db 8 dup (0)
+cap_i13         db      0               ; INT 13h: 512 to 4096 bytes
 block_read_capacity proc near
         mov     al, SRB_DIR_IN
         mov     cl, 10
@@ -29,13 +31,13 @@ block_capacity_validate:
         jne     block_capacity_bad
         cmp     byte ptr [block_capacity_data+7], 0
         jne     block_capacity_bad
-        ; block length 0200h, 0400h or 0800h: U_SHIFT 0, 1 or 2
+        ; block length 0200h, 0400h, 0800h or 1000h: U_SHIFT 0 to 3
         xor     cl, cl
         mov     al, byte ptr [block_capacity_data+6]
 block_capacity_shift:
         cmp     al, 2
         je      block_capacity_size
-        cmp     cl, MAX_SHIFT
+        cmp     cl, MAX_SHIFT + 1               ; 4096 bytes: INT 13h only
         jae     block_capacity_bad
         test    al, 1
         jnz     block_capacity_bad
@@ -44,6 +46,10 @@ block_capacity_shift:
         inc     cl
         jmp     short block_capacity_shift
 block_capacity_size:
+        cmp     byte ptr [cap_i13], 0
+        jne     block_capacity_fits
+        cmp     cl, MAX_SHIFT
+        ja      block_capacity_bad
         ; DOS's buffers were sized at INIT; until then a medium raises it
         cmp     cl, byte ptr [sec_shift_max]
         jbe     block_capacity_fits

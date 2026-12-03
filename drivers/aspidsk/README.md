@@ -27,7 +27,11 @@ after `:` or `=`):
   its drive too; with only such disks ASPIDSK stays as a character device.
   A removable disk (USB sticks mostly) keeps its drive letter all the same
   (`/R`), "not ready" while it has no FAT volume.
-  Up to 8 disks of 512-byte sectors (others get no drive), below 2 TB.
+  Up to 8 disks of 512 to 4096-byte sectors (others get no drive), below
+  2 TB. A disk keeps its own sectors: a 4Kn disk (4096-byte logical
+  sectors) is a BIOS disk of 4 KB sectors, as on a UEFI CSM BIOS; 48h
+  reports the size, LBA and CHS count 4 KB sectors. NTFS.SYS and EXFAT.SYS
+  read such disks; programs that assume 512-byte BIOS sectors do not.
   Functions 00h-04h, 08h, 0Ch, 0Dh, 10h, 11h, 14h, 15h and the extensions
   41h-44h, 47h, 48h (EDD 1.1); CHS with 255 heads and 63 sectors (16 heads
   below 8 MB), at most 1024 cylinders. A removable device's capacity is read

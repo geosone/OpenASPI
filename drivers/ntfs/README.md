@@ -39,8 +39,9 @@ What it reads:
 - the volume label (`VOL`, `DIR`) and the free space.
 
 Not (yet): encrypted files ("access denied"), writing (creating, deleting, renaming, writing
-give "access denied"), ASPIDSK/ASPIFDD units without `/I13`, sectors other
-than 512 bytes.  A volume Windows left without unmounting (hibernation,
+give "access denied"), ASPIDSK/ASPIFDD units without `/I13`, sectors above
+4096 bytes.  BIOS disks of 4096-byte sectors (4Kn disks through `ASPIDSK
+/I13`) are read in their own sectors.  A volume Windows left without unmounting (hibernation,
 fast startup) is read anyway; the start message says "not cleanly
 unmounted", and what Windows still had in its log is missing.
 

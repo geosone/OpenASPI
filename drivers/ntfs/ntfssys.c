@@ -1106,6 +1106,21 @@ static void print_hex(oa_u8 v)
 
 static int read_sec(oa_u32 lba) { return bios_read(probe_disk, lba, sec); }
 
+/* the bytes per sector of BIOS disk dl (48h), 512 without the extensions */
+static oa_u16 disk_bps;
+static oa_u16 bios_bps(oa_u8 dl)
+{
+    static oa_u8 pb[0x1A];
+    struct iregs q;
+    oa_u16 n;
+    memset(pb, 0, sizeof(pb)); pb[0] = 0x1A;
+    memset(&q, 0, sizeof(q));
+    q.ax = 0x4800; q.dx = dl; q.si = (oa_u16)pb; q.ds = DS_SEG();
+    if (int13(&q)) return 512;
+    n = (oa_u16)(pb[0x18] | pb[0x19] << 8);
+    return n ? n : 512;
+}
+
 static void add_volume(oa_u32 start)
 {
     struct drive *d = &drv[ndrv];
@@ -1130,10 +1145,10 @@ static void scan_gpt(void)
     unsigned found = 0, k;
     if (read_sec(1) || memcmp(sec, efi_part, 8) || rd32(sec+76)) return;
     lba = rd32(sec+72); n = rd32(sec+80); size = rd32(sec+84);
-    if (size < 128 || size > 512 || 512 % size || n > 256) return;
+    if (size < 128 || size > 512 || disk_bps % size || n > 256) return;
     for (i = 0; i < n && found < 8; ++i) {
-        if (!(i % (512 / size)) && read_sec(lba + i / (512 / size))) return;
-        k = (unsigned)(i % (512 / size) * size);
+        if (!(i % (disk_bps / size)) && read_sec(lba + i / (disk_bps / size))) return;
+        k = (unsigned)(i % (disk_bps / size) * size);
         if (!memcmp(sec + k, basic, 16) && !rd32(sec + k + 36)) start[found++] = rd32(sec + k + 32);
     }
     for (k = 0; k < found; ++k) add_volume(start[k]);
@@ -1201,6 +1216,9 @@ int __cdecl drv_init(void __far *req)
         memset(&q, 0, sizeof(q));
         q.ax = 0x4100; q.bx = 0x55AA; q.dx = probe.pub.bios;
         if (!chs && !int13(&q) && q.bx == 0xAA55 && (q.cx & 1)) probe.pub.ext = 1;
+        /* a disk of larger sectors than the buffers (a 4Kn disk of
+           ASPIDSK /I13): one sector would overrun them, CHS reads too */
+        if ((disk_bps = bios_bps(probe.pub.bios)) > OFS_NTFS_MAXSECT) continue;
         memset(&q, 0, sizeof(q));
         q.ax = 0x0800; q.dx = probe.pub.bios;
         if (int13(&q)) continue;

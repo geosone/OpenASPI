@@ -10,12 +10,14 @@
 ;   08h parameters, 0Ch 47h seek, 10h ready (TEST UNIT READY), 11h
 ;   recalibrate, 14h diagnostics, 15h type, 41h-44h, 48h extensions
 ;   (EDD 1.1, packet access); others: 01h, invalid function.
-; Disks with 512-byte sectors only, and below 2 TB (READ CAPACITY(10)).
-; CHS: 255 heads and 63 sectors (16 heads below 8 MB), at most 1024
+; Disks with sectors of 512 to 4096 bytes, below 2 TB (READ CAPACITY(10)).
+; Sectors are the disk's own: a 4Kn disk is a BIOS disk of 4096-byte
+; sectors (48h tells the size, LBA and CHS count 4 KB sectors), as on
+; UEFI CSM BIOSes.  CHS: 255 heads and 63 sectors (16 heads below 8 MB), at most 1024
 ; cylinders; LBA reaches the whole disk.  A removable device's capacity is
 ; read again by 08h, 15h and 48h (a new medium).
 ; Reads and writes go through xfer_sectors with a unit record of their own
-; (i13_unit), at most 64 sectors per command.  A UNIT ATTENTION seen here
+; (i13_unit), at most 32 KB per command.  A UNIT ATTENTION seen here
 ; marks the device's DOS units changed, and the command is tried again.
 ; Not reentrant: a call while a DOS request or another call of this driver
 ; runs (SS = CS) fails with AAh.
@@ -29,7 +31,8 @@ I13_CAP         equ     4               ; dword: sectors
 I13_CYLS        equ     8               ; word: CHS cylinders (<= 1024)
 I13_HEADS       equ     10
 I13_SPT         equ     11
-I13_SIZE        equ     12
+I13_SHIFT       equ     12              ; sectors of 512 shl n bytes
+I13_SIZE        equ     13
 
 i13_old         dd      0
 i13_base        db      0FFh            ; first drive number
@@ -175,7 +178,8 @@ i13_dispatch proc near
         mov     al, byte ptr [si+I13_FLAGS]
         mov     byte ptr [di+U_FLAGS], al
         mov     byte ptr [di+U_XFLAGS], 0
-        mov     byte ptr [di+U_SHIFT], 0
+        mov     al, byte ptr [si+I13_SHIFT]
+        mov     byte ptr [di+U_SHIFT], al
         mov     al, byte ptr [r_ax+1]
         mov     bx, offset i13_functions
 i13_find:
@@ -288,7 +292,8 @@ i13_refresh_done:
 i13_refresh endp
 
 ; READ CAPACITY of the device of DI/SI into the i13_table entry, and its
-; CHS geometry.  CF when it fails or the sectors are not 512 bytes.
+; CHS geometry, the sector size in I13_SHIFT and U_SHIFT.  CF when it
+; fails or the sectors are not 512 to 4096 bytes.
 i13_capacity proc near
         mov     word ptr [si+I13_CAP], 0
         mov     word ptr [si+I13_CAP+2], 0
@@ -298,12 +303,14 @@ i13_capacity proc near
         mov     al, byte ptr [sec_shift_grow]
         push    ax
         mov     byte ptr [sec_shift_grow], 0
+        mov     byte ptr [cap_i13], 1
         call    block_read_capacity
+        mov     byte ptr [cap_i13], 0
         pop     ax
         mov     byte ptr [sec_shift_grow], al
         jc      i13_capacity_failed
-        cmp     byte ptr [di+U_SHIFT], 0
-        jne     i13_capacity_failed
+        mov     al, byte ptr [di+U_SHIFT]
+        mov     byte ptr [si+I13_SHIFT], al
         mov     ax, word ptr [di+U_CAPACITY]
         mov     dx, word ptr [di+U_CAPACITY+2]
         mov     word ptr [si+I13_CAP], ax
@@ -330,7 +337,6 @@ i13_capacity_cyls:
         inc     cx
 i13_capacity_store:
         mov     word ptr [si+I13_CYLS], cx
-        mov     byte ptr [di+U_SHIFT], 0
         clc
         ret
 i13_capacity_failed:
@@ -430,7 +436,10 @@ i13_ext_params_size:
         mov     word ptr es:[bx+10h], ax
         mov     ax, word ptr [si+I13_CAP+2]
         mov     word ptr es:[bx+12h], ax
-        mov     word ptr es:[bx+18h], 512
+        mov     cl, byte ptr [si+I13_SHIFT]
+        mov     ax, 512
+        shl     ax, cl
+        mov     word ptr es:[bx+18h], ax
         pop     es
         xor     al, al
         clc
@@ -578,9 +587,14 @@ i13_chunk:
         clc
         ret
 i13_chunk_go:
-        cmp     cx, CHUNK_SECTORS
+        push    cx
+        mov     ax, CHUNK_SECTORS               ; 32 KB
+        mov     cl, byte ptr [i13_unit+U_SHIFT]
+        shr     ax, cl
+        pop     cx
+        cmp     cx, ax
         jbe     i13_chunk_size
-        mov     cx, CHUNK_SECTORS
+        mov     cx, ax
 i13_chunk_size:
         ; the buffer as segment:offset with an offset below 16
         mov     ax, word ptr [i13_buf]
@@ -625,8 +639,9 @@ i13_chunk_ok:
         adc     word ptr [i13_lba+2], 0
         cmp     byte ptr [xfer_opcode], 2Fh
         je      i13_chunk
-        mov     ax, cx                          ; 512 bytes each
-        mov     cl, 5
+        mov     ax, cx                          ; 512 shl n bytes each
+        mov     cl, byte ptr [i13_unit+U_SHIFT]
+        add     cl, 5
         shl     ax, cl                          ; paragraphs
         add     word ptr [i13_buf+2], ax
         jmp     i13_chunk
