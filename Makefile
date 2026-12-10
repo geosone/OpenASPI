@@ -1,7 +1,9 @@
 JWASM_DIR  ?= deps/JWasm
 OPENFILESYSTEM ?= deps/OpenFileSystem
 # mars-unicode-tables: the code pages of OpenFileSystem's host tests and of make cptab
-UNITAB     ?= $(abspath ../mars-unicode-tables/TAB/unitables)
+# (next to this tree or in ../../Mars, see ~/mars/REORG.md)
+UNITAB     ?= $(abspath $(firstword $(wildcard ../mars-unicode-tables/TAB/unitables \
+                ../../Mars/mars-unicode-tables/TAB/unitables) ../mars-unicode-tables/TAB/unitables))
 JWLINK_DIR ?= deps/jwlink
 GDI        ?= deps/gdi
 GDIINSTALL = $(GDI_OUT)/INSTALL.EXE
@@ -93,6 +95,10 @@ check: tools all test dos-c-check
 # tests run them from build/host like OpenASPI's own.
 OFHOSTBINS := $(EXFATTESTBIN) $(EXFATWRITETESTBIN) $(EXCHKTESTBIN) $(EXFMTTESTBIN) \
 	$(FATCHKTESTBIN) $(DEFRAGTESTBIN) $(FATTESTBIN)
+.PHONY: print-unitab
+print-unitab:
+	@echo $(UNITAB)
+
 .PHONY: openfilesystem-host
 openfilesystem-host:
 	$(MAKE) -C $(OPENFILESYSTEM) -s all UNITAB=$(UNITAB)

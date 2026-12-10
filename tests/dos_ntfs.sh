@@ -132,7 +132,7 @@ ap=a; test "$h" -ge 12 && ap=p
 section DIR | grep -q "README   TXT  *34 .* $hh:..$ap" || { echo "O:\README.TXT: not $hh:xx$ap (/Z:2)"; fail=1; }
 # the free space as the library counts it on the host (EDR-DOS: one
 # sector per cluster, see disk_space in ntfssys.c)
-make -C "$OPENFILESYSTEM" build/host/test_ntfs UNITAB="${UNITAB:-$ROOT/../mars-unicode-tables/TAB/unitables}" >/dev/null
+make -C "$OPENFILESYSTEM" build/host/test_ntfs UNITAB="${UNITAB:-$(make -s -C "$ROOT" print-unitab)}" >/dev/null
 free=$("$OPENFILESYSTEM/build/host/test_ntfs" "$OUT/n/ntfs.img" 2>/dev/null | sed -n 's/.*, \([0-9]*\) of [0-9]* clusters of \([0-9]*\) bytes free/\1 \2/p')
 free=$(printf "%'d" $(( ${free% *} * ${free#* } )) | tr . ,)
 section DIR | grep -q " $free [Bb]ytes fre" || { echo "DIR N: not $free bytes free"; fail=1; }

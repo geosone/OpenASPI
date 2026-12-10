@@ -22,7 +22,7 @@ else
     OUT=${OUT:-$ROOT/build/86box-zip}
     ZIP_TYPE=1 ZIP_SECTORS=196608 ZIP_SPC=4 ZIP_ASPI=ASPIPPM1.SYS ZIP_ILM=NIBBLE.ILM
 fi
-IOMEGA=${IOMEGA:-$HOME/mars/ahciaspi/ref/zip100}
+IOMEGA=${IOMEGA:-$ROOT/../ahciaspi/ref/zip100}
 MGR=${MGR:-}
 MGROPT=${MGROPT:-}
 test -x "$BOX"
