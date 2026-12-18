@@ -36,6 +36,16 @@ mcopy -o -i "$OUT/boot.img@@32256" "$OUT/FDCONFIG.SYS" "$OUT/FDAUTO.BAT" \
     "$OUT/EUSBASPI.SYS" "$ROOT/build/dos/ASPIFDD.SYS" \
     "$ROOT/build/dos/ASPIFMT.EXE" "$ROOT/build/dos-cda/QEXIT.COM" "$OUT/MID32.COM" ::/
 printf '\xf8\x02' > "$OUT/sercon-port"
+# fsck.fat without findings, but for a stale FSInfo free cluster count: ASPIFDD
+# answers "unchanged" to a media check right after a request, as DOS's own
+# floppy driver does, so DOS may still hold that sector when QEMU exits
+fsck_ok() {
+    fsck.fat -vn "$OUT/zip.img" > "$1" && return 0
+    ! fsck.fat -n "$OUT/zip.img" | grep -v -e '^fsck.fat ' -e '^Free cluster summary wrong' \
+        -e '^  Auto-correcting' -e '^$' -e '^Leaving filesystem unchanged' \
+        -e '/zip.img: ' | grep .
+}
+
 set +e
 timeout "${TIMEOUT:-180}" qemu-system-i386 -machine pc -m 32 -display none \
     -drive if=ide,format=raw,file="$OUT/boot.img" -boot c \
@@ -51,7 +61,7 @@ cat "$OUT/serial.log"
 test "$rc" = 1
 grep -Fq 'FAT32 TEST PASSED' "$OUT/serial.log"
 ! grep -Fq 'FAILED' "$OUT/serial.log"
-fsck.fat -vn "$OUT/zip.img" > "$OUT/fsck.log"
+fsck_ok "$OUT/fsck.log"
 mtype -i "$OUT/zip.img" ::/FAT32.TXT | grep -Fq 'FAT32 DOS file access passed'
 echo 'FAT32 format, mount and DOS file read/write passed'
 
@@ -80,4 +90,4 @@ cat "$OUT/serial-dsk.log"
 test "$rc" = 1
 grep -Fq 'ASPIDSK FAT32 TEST PASSED' "$OUT/serial-dsk.log"
 ! grep -Fq 'FAILED' "$OUT/serial-dsk.log"
-fsck.fat -vn "$OUT/zip.img" > "$OUT/fsck-dsk.log"
+fsck_ok "$OUT/fsck-dsk.log"

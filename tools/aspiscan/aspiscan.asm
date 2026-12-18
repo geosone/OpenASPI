@@ -210,6 +210,11 @@ device_present:
         inc     byte ptr [tape_count]
 
 run_inquiry:
+        mov     al, byte ptr [adapter]          ; floppy-type by the manager?
+        mov     ah, byte ptr [target]
+        mov     dl, byte ptr [lun]
+        mov     cx, word ptr [adapter_ext_flags]
+        call    query_fdd_class
         call    scsi_inquiry
         call    count_match
         mov     dx, offset msg_device

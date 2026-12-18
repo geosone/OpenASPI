@@ -212,6 +212,9 @@ endif
         call    word ptr [si+1]
         pushf
         call    latch_unit_attention
+ifdef FDD_DRIVER
+        call    note_request_time
+endif
         popf
         jc      request_failed
         les     bx, [request_ptr]
@@ -1152,7 +1155,11 @@ validate_fat32_aux endp
 ; A media-check answer is not a data transfer. Return the DOS change hint in
 ; RH_MEDIA_RET with a successful request envelope; failed readiness invalidates
 ; the cached view. ASPIFDD asks DOS to recheck removable media even after READY,
-; because a successful readiness test alone does not identify the inserted disk.
+; because a successful readiness test alone does not identify the inserted disk,
+; except within 2 s of the unit's last request (DOS's own rule for floppy
+; drives without a change line): a disk swapped that fast still gives the
+; drive's UNIT ATTENTION, and DOS would otherwise read the boot sector again
+; before every access.
 ; A UNIT ATTENTION latched by an earlier request is reported once as changed.
 media_check proc near
         mov     di, word ptr [unit_ptr]
@@ -1181,10 +1188,18 @@ media_check_removable:
         pop     es
 ifdef FDD_DRIVER
         mov     ah, 0                           ; removable media: ask DOS
+        jc      media_check_not_ready
+        test    byte ptr [di+U_FLAGS], UF_MEDIA ; ... unless a volume is
+        jz      media_check_done                ; loaded and was just used
+        call    recent_request
+        jc      media_check_done
+        mov     ah, 1
+        jmp     short media_check_done
+media_check_not_ready:
 else
         mov     ah, 1
-endif
         jnc     media_check_done
+endif
         and     byte ptr [di+U_FLAGS], not (UF_MEDIA or UF_BPB_OVERRIDE)
         call    siblings_changed
         mov     ah, 0FFh                        ; UNIT ATTENTION, no medium
@@ -1194,6 +1209,52 @@ media_check_done:
         clc
         ret
 media_check endp
+
+ifdef FDD_DRIVER
+; BIOS ticks of the last completed request and its unit
+last_request_tick dw    0
+last_request_unit dw    0
+
+; after a request of unit_ptr: remember when. Preserves registers and flags.
+note_request_time proc near
+        pushf
+        push    ax
+        push    es
+        xor     ax, ax
+        mov     es, ax
+        mov     ax, word ptr es:[046Ch]
+        mov     word ptr [last_request_tick], ax
+        mov     ax, word ptr [unit_ptr]
+        mov     word ptr [last_request_unit], ax
+        pop     es
+        pop     ax
+        popf
+        ret
+note_request_time endp
+
+; CF clear when unit DI had the last request, less than 2 s (36 ticks) ago.
+; Preserves registers.
+recent_request proc near
+        push    ax
+        push    es
+        cmp     di, word ptr [last_request_unit]
+        jne     recent_no
+        xor     ax, ax
+        mov     es, ax
+        mov     ax, word ptr es:[046Ch]
+        sub     ax, word ptr [last_request_tick]
+        cmp     ax, 36
+        jae     recent_no
+        clc
+        jmp     short recent_done
+recent_no:
+        stc
+recent_done:
+        pop     es
+        pop     ax
+        ret
+recent_request endp
+endif
 
 ; Return a resident FAR BPB pointer, not a pointer to scratch/caller storage.
 ; Reuse an explicitly selected BPB only while MEDIA still validates it. Otherwise
@@ -2673,6 +2734,11 @@ init_disk_type:
 init_inquiry:
         call    aspi_inquiry                    ; sets unit_ha/target/lun
         jc      init_next_device
+        mov     al, byte ptr [scan_ha]          ; floppy-type by the manager?
+        mov     ah, byte ptr [scan_target]
+        mov     dl, byte ptr [scan_lun]
+        mov     cx, word ptr [scan_ext_flags]
+        call    query_fdd_class
         call    is_fdd_model
 ifdef FDD_DRIVER
         jc      init_next_device

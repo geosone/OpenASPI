@@ -21,6 +21,12 @@ HA_Unique               equ     2Ah
 HA_U_HOTPLUG            equ     80h     ; HA_Unique+2: targets hot plug
 HA_ExtFlags             equ     3Ah
 HA_EXT_RESIDUAL         equ     0002h
+; GET DISK INFO byte 0Eh (reserved in ASPI) holds the drive's class: 01h a
+; floppy-type drive (EUSBASPI: a USB UFI or SFF-8070i interface), as the
+; USB device itself says; ASPIFDD takes those
+HA_EXT_FLOPPY           equ     0004h
+SRB_DiskClass           equ     0Eh
+DISK_CLASS_FLOPPY       equ     01h
 ; A host inquiry asks for HA_ExtFlags with signature AA55h and the wanted
 ; byte count in its header; a manager that fills them answers 55AAh and the
 ; count it returned. Anything else means no extensions, whatever 3Ah holds.
