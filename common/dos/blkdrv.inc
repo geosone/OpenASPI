@@ -210,6 +210,11 @@ raw_request_busy:
 raw_normal_request:
 endif
         call    word ptr [si+1]
+ifdef REQLOG
+        pushf
+        call    req_log
+        popf
+endif
         pushf
         call    latch_unit_attention
 ifdef FDD_DRIVER
@@ -369,6 +374,141 @@ command_table:
         db      CMD_SET_LOGICAL
         dw      logical_mapping
         db      0FFh
+
+ifdef REQLOG
+; test builds (-DREQLOG): one line per DOS request, through INT 10h (DOS is
+; busy): "  req cc uU tTTTT [mRR] [nNNNN sSSSS] [eEE]" (hex): command, unit,
+; BIOS ticks, the media-check answer, READ/WRITE count and start, error
+req_log proc near
+        push    bp
+        mov     bp, sp
+        push    ax
+        push    bx
+        push    cx
+        push    si
+        push    es
+        mov     ch, al                          ; DOS error, if CF
+        les     bx, [request_ptr]
+        mov     si, offset rl_m1
+        call    rl_print
+        mov     al, byte ptr es:[bx+RH_COMMAND]
+        call    rl_hex8
+        mov     si, offset rl_m2
+        call    rl_print
+        mov     al, byte ptr es:[bx+RH_UNIT]
+        call    rl_hex8
+        mov     si, offset rl_m3
+        call    rl_print
+        push    es
+        xor     ax, ax
+        mov     es, ax
+        mov     ax, word ptr es:[046Ch]
+        pop     es
+        call    rl_hex16
+        mov     al, byte ptr es:[bx+RH_COMMAND]
+        cmp     al, CMD_MEDIA_CHECK
+        jne     rl_not_mc
+        mov     si, offset rl_m4
+        call    rl_print
+        mov     al, byte ptr es:[bx+RH_MEDIA_RET]
+        call    rl_hex8
+        jmp     short rl_error
+rl_not_mc:
+        cmp     al, CMD_READ
+        je      rl_rw
+        cmp     al, CMD_WRITE
+        je      rl_rw
+        cmp     al, CMD_WRITE_VERIFY
+        jne     rl_error
+rl_rw:
+        mov     si, offset rl_m5
+        call    rl_print
+        mov     ax, word ptr es:[bx+RH_COUNT]
+        call    rl_hex16
+        mov     si, offset rl_m6
+        call    rl_print
+        mov     ax, word ptr es:[bx+RH_START]
+        call    rl_hex16
+rl_error:
+        test    byte ptr [bp+4], 1              ; CF of the request
+        jz      rl_end
+        mov     si, offset rl_m7
+        call    rl_print
+        mov     al, ch
+        call    rl_hex8
+rl_end:
+        mov     si, offset rl_m8
+        call    rl_print
+        pop     es
+        pop     si
+        pop     cx
+        pop     bx
+        pop     ax
+        pop     bp
+        ret
+req_log endp
+
+rl_print proc near
+        mov     al, byte ptr [si]
+        inc     si
+        or      al, al
+        jz      rl_print_done
+        call    rl_putc
+        jmp     short rl_print
+rl_print_done:
+        ret
+rl_print endp
+
+rl_hex16 proc near
+        push    ax
+        mov     al, ah
+        call    rl_hex8
+        pop     ax
+        jmp     short rl_hex8
+rl_hex16 endp
+
+rl_hex8 proc near
+        push    ax
+        push    cx
+        mov     cl, 4
+        shr     al, cl
+        call    rl_digit
+        pop     cx
+        pop     ax
+        push    ax
+        call    rl_digit
+        pop     ax
+        ret
+rl_hex8 endp
+
+rl_digit proc near
+        and     al, 0Fh
+        add     al, '0'
+        cmp     al, '9'
+        jbe     rl_putc
+        add     al, 7
+rl_digit endp
+
+rl_putc proc near
+        push    ax
+        push    bx
+        mov     ah, 0Eh
+        xor     bx, bx
+        int     10h
+        pop     bx
+        pop     ax
+        ret
+rl_putc endp
+
+rl_m1   db      '  req ', 0
+rl_m2   db      ' u', 0
+rl_m3   db      ' t', 0
+rl_m4   db      ' m', 0
+rl_m5   db      ' n', 0
+rl_m6   db      ' s', 0
+rl_m7   db      ' e', 0
+rl_m8   db      13, 10, 0
+endif
 
 do_nothing proc near
         clc
